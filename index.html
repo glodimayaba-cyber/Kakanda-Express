@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#F97316">
+<title>Kakanda Express</title>
+<style>
+  :root { --orange:#F97316; --noir:#111; --blanc:#fff; --gris:#f4f4f4; }
+  * { box-sizing:border-box; margin:0; padding:0; font-family:system-ui,Arial,sans-serif; }
+  body { background:var(--gris); color:var(--noir); min-height:100vh; }
+  header { background:var(--noir); color:var(--blanc); padding:18px 16px; text-align:center; }
+  header h1 { color:var(--orange); font-size:22px; letter-spacing:1px; }
+  header p { font-size:13px; opacity:.8; margin-top:4px; }
+  main { max-width:420px; margin:0 auto; padding:20px 16px; }
+  .carte { background:var(--blanc); border-radius:14px; padding:20px; box-shadow:0 2px 8px rgba(0,0,0,.08); }
+  h2 { font-size:19px; margin-bottom:14px; }
+  label { display:block; font-size:14px; margin:12px 0 4px; }
+  input { width:100%; padding:13px; border:1px solid #ccc; border-radius:10px; font-size:16px; }
+  input:focus { outline:2px solid var(--orange); border-color:var(--orange); }
+  button { width:100%; margin-top:18px; padding:14px; border:0; border-radius:10px;
+           background:var(--orange); color:var(--blanc); font-size:16px; font-weight:700; }
+  button:disabled { opacity:.6; }
+  button.second { background:var(--noir); }
+  .lien { margin-top:14px; text-align:center; font-size:14px; color:var(--orange); text-decoration:underline; cursor:pointer; }
+  .erreur { background:#fde8e8; color:#a11; padding:10px; border-radius:10px; margin-top:14px; font-size:14px; display:none; }
+  .cache { display:none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>KAKANDA EXPRESS</h1>
+  <p>Votre livraison, notre priorité.</p>
+</header>
+
+<main>
+  <!-- Écran de connexion / inscription -->
+  <div id="ecran-auth" class="carte">
+    <h2 id="titre-auth">Connexion</h2>
+
+    <div id="champ-nom" class="cache">
+      <label for="nom">Nom complet</label>
+      <input id="nom" type="text" autocomplete="name" placeholder="Ex : Golden Mayaba">
+    </div>
+
+    <label for="tel">Numéro de téléphone</label>
+    <input id="tel" type="tel" autocomplete="tel" placeholder="Ex : 0812345678">
+
+    <label for="mdp">Mot de passe (6 caractères minimum)</label>
+    <input id="mdp" type="password" autocomplete="current-password">
+
+    <button id="btn-auth">Se connecter</button>
+    <div id="erreur" class="erreur"></div>
+    <p id="bascule" class="lien">Pas de compte ? Créer un compte</p>
+  </div>
+
+  <!-- Écran d'accueil après connexion -->
+  <div id="ecran-accueil" class="carte cache">
+    <h2 id="bienvenue">Bienvenue</h2>
+    <p>Vous êtes connecté. Le catalogue et les commandes arrivent aux prochaines étapes.</p>
+    <button id="btn-deco" class="second">Se déconnecter</button>
+  </div>
+</main>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+  import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword,
+           onAuthStateChanged, signOut, updateProfile }
+    from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyAuziJJitjiNTSnc3FoKCHFjTFhayDkWoU",
+    authDomain: "kakanda-express.firebaseapp.com",
+    projectId: "kakanda-express",
+    storageBucket: "kakanda-express.firebasestorage.app",
+    messagingSenderId: "287135868302",
+    appId: "1:287135868302:web:a98e892d33294d083770df",
+    measurementId: "G-V8Y29GVGMN"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+
+  const $ = (id) => document.getElementById(id);
+  let modeInscription = false;
+
+  // Le numéro de téléphone devient un identifiant interne (pas de SMS payant)
+  function telVersEmail(tel) {
+    const chiffres = tel.replace(/\D/g, "");
+    return chiffres + "@kakandaexpress.app";
+  }
+
+  function montrerErreur(msg) {
+    $("erreur").textContent = msg;
+    $("erreur").style.display = "block";
+  }
+
+  function messageClair(code) {
+    const messages = {
+      "auth/email-already-in-use": "Ce numéro a déjà un compte. Connectez-vous.",
+      "auth/invalid-credential": "Numéro ou mot de passe incorrect.",
+      "auth/invalid-email": "Numéro de téléphone invalide.",
+      "auth/weak-password": "Mot de passe trop court (6 caractères minimum).",
+      "auth/network-request-failed": "Pas de connexion Internet. Réessayez.",
+      "auth/too-many-requests": "Trop d'essais. Attendez quelques minutes.",
+      "auth/operation-not-allowed": "La connexion n'est pas encore activée dans Firebase."
+    };
+    return messages[code] || "Une erreur est survenue (" + code + ").";
+  }
+
+  function afficherMode() {
+    $("titre-auth").textContent = modeInscription ? "Créer un compte" : "Connexion";
+    $("btn-auth").textContent = modeInscription ? "Créer mon compte" : "Se connecter";
+    $("bascule").textContent = modeInscription ? "Déjà un compte ? Se connecter" : "Pas de compte ? Créer un compte";
+    $("champ-nom").classList.toggle("cache", !modeInscription);
+    $("erreur").style.display = "none";
+  }
+
+  $("bascule").addEventListener("click", () => { modeInscription = !modeInscription; afficherMode(); });
+
+  $("btn-auth").addEventListener("click", async () => {
+    $("erreur").style.display = "none";
+    const tel = $("tel").value.trim();
+    const mdp = $("mdp").value;
+    const nom = $("nom").value.trim();
+
+    if (tel.replace(/\D/g, "").length < 9) return montrerErreur("Entrez un numéro de téléphone valide.");
+    if (mdp.length < 6) return montrerErreur("Le mot de passe doit avoir au moins 6 caractères.");
+    if (modeInscription && nom.length < 2) return montrerErreur("Entrez votre nom complet.");
+
+    $("btn-auth").disabled = true;
+    $("btn-auth").textContent = "Veuillez patienter...";
+    try {
+      const email = telVersEmail(tel);
+      if (modeInscription) {
+        const cred = await createUserWithEmailAndPassword(auth, email, mdp);
+        await updateProfile(cred.user, { displayName: nom });
+      } else {
+        await signInWithEmailAndPassword(auth, email, mdp);
+      }
+    } catch (e) {
+      montrerErreur(messageClair(e.code));
+    }
+    $("btn-auth").disabled = false;
+    afficherMode();
+  });
+
+  $("btn-deco").addEventListener("click", () => signOut(auth));
+
+  onAuthStateChanged(auth, (user) => {
+    if (user) {
+      $("ecran-auth").classList.add("cache");
+      $("ecran-accueil").classList.remove("cache");
+      $("bienvenue").textContent = "Bienvenue " + (user.displayName || "");
+    } else {
+      $("ecran-accueil").classList.add("cache");
+      $("ecran-auth").classList.remove("cache");
+    }
+  });
+
+  afficherMode();
+</script>
+</body>
+</html>
